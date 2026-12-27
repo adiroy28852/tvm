@@ -220,14 +220,18 @@ inline ffi::Optional<PrimExpr> TryConstFold<prim::Mul>(PrimExpr a, PrimExpr b) {
       } else if (result_ty.bits() == 64) {
         return FloatImm(result_ty, fa->value * fb->value);
       }
+      // For narrower floats, only preserve the zero simplification when both
+      // operands are constants. Evaluate the product so NaN and signed zero
+      // follow floating-point semantics.
+      if (fa->value == 0 || fb->value == 0) {
+        return FloatImm(result_ty, fa->value * fb->value);
+      }
     }
     if (fa) {
       if (fa->value == 1) return b;
-      if (fa->value == 0) return a;
     }
     if (fb) {
       if (fb->value == 1) return a;
-      if (fb->value == 0) return b;
     }
   });
   return std::nullopt;
@@ -263,8 +267,10 @@ inline ffi::Optional<PrimExpr> TryConstFold<prim::Div>(PrimExpr a, PrimExpr b) {
       } else if (result_ty.bits() == 64) {
         return FloatImm(result_ty, fa->value / fb->value);
       }
+      // Preserve the zero numerator fold for narrower float types when both
+      // operands are constants, including the sign of the result.
+      if (fa->value == 0) return FloatImm(result_ty, fa->value / fb->value);
     }
-    if (fa && fa->value == 0) return a;
     if (fb) {
       if (fb->value == 1) return a;
       TVM_FFI_ICHECK_NE(fb->value, 0) << "Divide by zero";
